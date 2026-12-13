@@ -122,33 +122,146 @@ def f_payout_receipts(d):
     ]
 
 
-FORMATS = [f_zero_to_desk, f_reserve_proof, f_markets_tour, f_cost, f_preipo, f_payout_receipts]
+def cta_tape(d, say="Want to try it first? The practice desk is free. Link in bio."):
+    return {"say": say, "scene": "cta", "p": {"line1": "Free practice desk", "line2": d["site"]}}
+
+
+def risk_punch(line):
+    return {"say": "On Mintdesk, a bad trade costs you the desk fee. Never your savings.",
+            "scene": "punch", "p": {"line": line, "sub": "A bad trade costs the desk fee. Never your savings."}}
+
+
+def meme(top, pattern, react, say, punch_line="Trade our capital."):
+    def f(d):
+        return [{"say": say, "scene": "meme", "p": {"top": top, "pattern": pattern, "react": react}},
+                risk_punch(punch_line),
+                {"say": "Practice free first. Link in bio.", "scene": "cta",
+                 "p": {"line1": "Free practice desk", "line2": d["site"]}}]
+    f.__name__ = "f_meme_" + pattern
+    return f
+
+
+f_meme_tp = meme("POV: price stops one tick before your take profit", "tp_miss", "NOOO",
+                 "Price runs all the way to your take profit. Stops one tick short. Then dumps.")
+f_meme_red = meme("Me: finally buys the dip. The dip:", "instant_red", "BRUH",
+                  "You finally buy the dip. And it just keeps dipping.")
+f_meme_exit = meme("The candle right after I close my trade:", "exit_pump", "WHY",
+                   "You close the trade. And the very next candle sends it.")
+f_meme_sl = meme("Me moving my stop loss just one more time", "sl_move", "RIP",
+                 "You move your stop loss. Just one more time. Then again. And again.")
+
+
+def f_tape_cost(d):
+    c = d["cheapest"]
+    mv = sorted(d.get("movers", []), key=lambda m: -abs(m["p"]))[:4]
+    return [
+        {"say": f"{say_usd(c['price']).capitalize()}. That's the price of a {say_n(c['size'])} dollar funded desk.",
+         "scene": "bigline", "p": {"lines": [usd(c["price"]) + ".", "A " + usd(c["size"]), "funded desk."], "hi": 0}},
+        {"say": "Your risk is the fee. Not your savings.",
+         "scene": "stat", "p": {"label": "max you can lose", "value": c["price"], "prefix": "$", "sub": "The desk fee. Never your savings."}},
+        {"say": f"Trade crypto, US stocks, gold and forex. {say_n(d['markets']['count']).capitalize()} markets.",
+         "scene": "list", "p": {"title": "moving today", "rows": [[m["t"], ("+" if m["p"] >= 0 else "") + f"{m['p']:.2f}%", "#9cffcf" if m["p"] >= 0 else "#ff9d94"] for m in mv]}},
+        {"say": f"Hit the target and keep {say_n(d['traderSplit'] * 100)} percent.",
+         "scene": "stat", "p": {"label": "you keep", "value": round(d["traderSplit"] * 100), "suffix": "%", "sub": "of the profit, paid in USDC on Solana."}},
+        cta_tape(d),
+    ]
+
+
+def f_tape_movers(d):
+    mv = sorted(d.get("movers", []), key=lambda m: -abs(m["p"]))[:5]
+    if len(mv) < 3:
+        return f_tape_cost(d)
+    top = mv[0]
+    return [
+        {"say": f"{top['t']} moved about {say_n(abs(top['p']))} percent today. Here's what else is moving.",
+         "scene": "bigline", "p": {"lines": ["Today's", "movers.", "One desk."], "hi": 1}},
+        {"say": "All of these trade on one Mintdesk desk.",
+         "scene": "list", "p": {"title": "24h change", "rows": [[m["t"], ("+" if m["p"] >= 0 else "") + f"{m['p']:.2f}%", "#9cffcf" if m["p"] >= 0 else "#ff9d94"] for m in mv]}},
+        {"say": f"{say_n(d['markets']['count']).capitalize()} markets. Crypto, US stocks, gold and forex.",
+         "scene": "stat", "p": {"label": "markets", "value": d["markets"]["count"], "sub": "Crypto, US stocks, commodities, FX and pre-IPO."}},
+        cta_tape(d),
+    ]
+
+
+def f_receipt_payouts(d):
+    p = d["payouts"]
+    if not p["recent"]:
+        return f_zero_to_desk(d)
+    return [
+        {"say": "Screenshots can be faked. On-chain receipts can't. These are real Mintdesk payouts, paid in USDC on Solana.",
+         "scene": "receipt", "p": {}},
+        {"say": f"And the reserve that pays them is a public wallet. Right now it holds {say_usd(d['reserve']['total'])}.",
+         "scene": "wallet", "p": {}},
+        {"say": "Check it yourself. The practice desk is free. Link in bio.",
+         "scene": "cta", "p": {"line1": "Free practice desk", "line2": d["site"]}},
+    ]
+
+
+def f_receipt_reserve(d):
+    return [
+        {"say": f"Most prop firms say trust us. Mintdesk shows you the wallet. {say_usd(d['reserve']['total']).capitalize()}, right now.",
+         "scene": "wallet", "p": {}},
+        {"say": "Every payout leaves a receipt on Solana. Open any one and check it.",
+         "scene": "receipt", "p": {}},
+        {"say": "Try it free first. Link in bio.", "scene": "cta", "p": {"line1": "Free practice desk", "line2": d["site"]}},
+    ]
+
+
+def f_board_cup(d):
+    pc = d.get("practiceCup")
+    if not pc or not pc.get("live") or len(pc.get("rows", [])) < 3:
+        return f_tape_movers(d)
+    return [
+        {"say": "The Practice Cup is live. This is the leaderboard right now, on free practice desks.",
+         "scene": "board", "p": {"title": "Practice Cup"}},
+        {"say": "The top three each win a free five thousand dollar funded desk.",
+         "scene": "prize", "p": {"big": "$5K DESK", "sub": "Top 3 each win a free One-Step Classic $5K desk."}},
+        {"say": "It's free to join. Link in bio.", "scene": "cta", "p": {"line1": "Join the Practice Cup", "line2": d["site"]}},
+    ]
+
+
+# (format, style). Neighbours never share a style, so two days in a row never look alike.
+ORDER = [(f_meme_tp, "meme"), (f_zero_to_desk, "desk"), (f_receipt_payouts, "receipt"), (f_tape_cost, "tape"),
+         (f_meme_red, "meme"), (f_board_cup, "board"), (f_markets_tour, "desk"), (f_meme_exit, "meme"),
+         (f_receipt_reserve, "receipt"), (f_tape_movers, "tape"), (f_meme_sl, "meme"), (f_preipo, "desk")]
+FORMATS = [f for f, _ in ORDER]
 
 
 def build(data_path="out/data.json", out="out/script.json", which=None):
     d = json.load(open(data_path))
     if which is None:
-        which = datetime.date.today().toordinal() % len(FORMATS)
-    f = FORMATS[int(which)]
+        which = datetime.date.today().toordinal() % len(ORDER)
+    f, style = ORDER[int(which) % len(ORDER)]
     beats = f(d)
-    caption = caption_for(f.__name__, d)
-    json.dump({"format": f.__name__, "beats": beats, "caption": caption, "data": d}, open(out, "w"), indent=1)
+    # a fallback format keeps its own look
+    if any(b["scene"] in ("meme", "punch") for b in beats): style = "meme"
+    elif any(b["scene"] in ("bigline", "stat", "list") for b in beats): style = "tape"
+    elif any(b["scene"] in ("receipt", "wallet") for b in beats): style = "receipt"
+    elif any(b["scene"] in ("board", "prize") for b in beats): style = "board"
+    else: style = "desk"
+    name = getattr(f, "__name__", "meme")
+    caption = caption_for(name, d, beats)
+    json.dump({"format": name, "style": style, "beats": beats, "caption": caption, "data": d}, open(out, "w"), indent=1)
     print("script:", f.__name__, len(beats), "beats")
 
 
-def caption_for(name, d):
+def caption_for(name, d, beats):
     c = d["cheapest"]
-    lines = {
+    first = {
         "f_zero_to_desk": f"A {usd(c['size'])} funded desk from {usd(c['price'])}. Keep {round(d['traderSplit']*100)}% of the profit.",
-        "f_reserve_proof": f"Reserve right now: {usd(d['reserve']['total'])}. Every payout is on-chain.",
         "f_markets_tour": f"{d['markets']['count']} markets on one funded desk: crypto, US stocks, gold, FX.",
-        "f_cost": f"{usd(c['price'])} for a {usd(c['size'])} funded desk. The fee is your max risk.",
         "f_preipo": "Pre-IPO markets next to BTC, US stocks and gold, on one funded desk.",
-        "f_payout_receipts": f"{d['payouts']['count']} payouts, every one on-chain. Check the transactions yourself.",
-    }[name]
-    return (lines + "\n\nFree practice desk at mintdesk.world (link in bio).\n\n"
+        "f_tape_cost": f"{usd(c['price'])} for a {usd(c['size'])} funded desk. The fee is your max risk.",
+        "f_tape_movers": "Today's movers, all on one funded desk.",
+        "f_receipt_payouts": f"{d['payouts']['count']} payouts, every one on-chain. Check the transactions yourself.",
+        "f_receipt_reserve": f"Reserve right now: {usd(d['reserve']['total'])}. Public wallet, check it on Solscan.",
+        "f_board_cup": "Practice Cup is live. Top 3 win a free $5K desk.",
+    }.get(name)
+    if not first:  # memes: short, ask for a comment
+        first = beats[0]["p"].get("top", "") + "\n\nBe honest, how many times? 👇"
+    return (first + "\n\nFree practice desk at mintdesk.world (link in bio).\n\n"
             "Trading involves risk. Not financial advice.\n\n"
-            "#propfirm #fundedtrader #solana #daytrading #crypto #trading")
+            "#propfirm #fundedtrader #solana #daytrading #tradingmemes #crypto")
 
 
 if __name__ == "__main__":

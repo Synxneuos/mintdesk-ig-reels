@@ -4,7 +4,7 @@ const { spawn, execFileSync } = require('node:child_process');
 const path = require('node:path'), fs = require('node:fs'), { pathToFileURL } = require('node:url');
 (async () => {
   const s = JSON.parse(fs.readFileSync('out/script.json')), t = JSON.parse(fs.readFileSync('out/timing.json'));
-  fs.writeFileSync('out/reel.js', 'window.REEL=' + JSON.stringify({ beats: s.beats, data: s.data, timing: t }) + ';');
+  fs.writeFileSync('out/reel.js', 'window.REEL=' + JSON.stringify({ beats: s.beats, data: s.data, timing: t, style: s.style }) + ';');
   const args = process.argv.slice(2), si = args.indexOf('--stills');
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });

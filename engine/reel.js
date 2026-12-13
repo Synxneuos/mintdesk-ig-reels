@@ -230,15 +230,232 @@ S.cta = (p, lt, e) => {
   g.globalAlpha = 1;
 };
 
+/* ================= more styles: each one has its own layout, components, captions and CTA ================= */
+const curGroup = t => GROUPS.find(x => t >= x.s - 0.05 && t < x.e);
+const beatDur = i => T.beats[i].until - T.beats[i].start;
+const pct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+function wrapLines(s, font, max) { g.font = font; const out = []; let cur = '';
+  for (const w of s.split(/\s+/)) { const tryS = cur ? cur + ' ' + w : w; if (g.measureText(tryS).width > max && cur) { out.push(cur); cur = w; } else cur = tryS; }
+  if (cur) out.push(cur); return out; }
+
+/* ---------- TAPE: editorial, charcoal + signal yellow, live ticker rows, left-aligned stacked type ---------- */
+const Y = '#ffd23f';
+const TAPE = { scenes: {} };
+TAPE.bg = (t) => {
+  g.fillStyle = '#0b0b0d'; g.fillRect(0, 0, W, H);
+  const mv = (D.movers || []).length ? D.movers : [{ t: 'BTC', p: 0 }];
+  for (let r = 0; r < 14; r++) { const y = 150 + r * 128, dir = r % 2 ? 1 : -1, sp = 40 + (r % 4) * 14;
+    let x = ((t * sp * dir) % 2600) - 1300 + (r * 173) % 400; g.globalAlpha = 0.05;
+    for (let k = 0; x < W + 200; k++) { const m = mv[(r * 7 + k) % mv.length], s = `${m.t} ${pct(m.p)}`;
+      txt(s, x, y, '44px JBM', m.p >= 0 ? '#9cffcf' : '#ff9d94', 'left'); g.font = '44px JBM'; x += g.measureText(s).width + 70; }
+  }
+  g.globalAlpha = 1;
+  g.fillStyle = Y; g.fillRect(0, 0, 18, H); // signal edge
+};
+TAPE.over = (t) => {
+  txt('MINTDESK', 70, 210, '30px JBM', Y, 'left', 10);
+  txt('FUNDED DESK · SOLANA', W - 70, 210, '24px JBMm', 'rgba(255,255,255,0.55)', 'right', 4);
+  g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(70, 240, W - 140, 2);
+  const gp = curGroup(t); if (!gp) return;
+  const words = gp.w.map(w => w[0]); const font = '62px IDB';
+  g.font = font; const full = words.join(' '), w = Math.min(g.measureText(full).width, 900);
+  const k = eo((t - gp.s + 0.05) / 0.2);
+  g.fillStyle = '#000'; g.fillRect(70, 1238, (w + 60) * k, 104); g.fillStyle = Y; g.fillRect(70, 1238, 10, 104);
+  let x = 110; words.forEach((wd, i) => { const on = t >= gp.w[i][1] - 0.02; g.font = font; const ww = g.measureText(wd).width;
+    if (x + ww < 70 + (w + 60) * k + 10) txt(wd, x, 1292, font, on ? Y : 'rgba(255,255,255,0.35)', 'left'); x += ww + 18; });
+};
+TAPE.scenes.bigline = (p, lt, e) => {
+  const lines = p.lines || []; let y = 470;
+  lines.forEach((ln, i) => { const k = eo((lt - 0.12 - i * 0.22) / 0.4); if (k <= 0) { y += 0; return; }
+    const size = fit(ln, '#px IDB', 900, i === (p.hi ?? -1) ? 200 : 150);
+    g.save(); g.globalAlpha = e * k; g.translate(lerp(-120, 0, k), 0);
+    if (i === (p.hi ?? -1)) { g.font = `${size}px IDB`; const w = g.measureText(ln).width; g.fillStyle = Y; g.fillRect(64, y - size*0.55, w + 30, size * 1.05); txt(ln, 78, y, `${size}px IDB`, '#0b0b0d', 'left'); }
+    else txt(ln, 70, y, `${size}px IDB`, '#ffffff', 'left');
+    g.restore(); y += size * 1.08; });
+};
+TAPE.scenes.stat = (p, lt, e) => {
+  g.globalAlpha = e; txt(p.label.toUpperCase(), 70, 430, '34px JBM', Y, 'left', 5);
+  const n = p.value * eo((lt - 0.1) / 1.0); const s = (p.prefix || '') + (p.decimals ? n.toFixed(p.decimals) : Math.round(n).toLocaleString('en-US')) + (p.suffix || '');
+  txt(s, 64, 640, `${fit(s, '#px IDB', 940, 280)}px IDB`, '#fff', 'left');
+  if (p.sub) { const k = eo((lt - 0.8) / 0.4); g.globalAlpha = e * k; wrapLines(p.sub, '44px ISemi', 900).forEach((l, i) => txt(l, 70, 830 + i * 60, '44px ISemi', 'rgba(255,255,255,0.75)', 'left')); }
+  g.globalAlpha = 1;
+};
+TAPE.scenes.list = (p, lt, e) => {
+  g.globalAlpha = e; txt((p.title || '').toUpperCase(), 70, 400, '34px JBM', Y, 'left', 5);
+  (p.rows || []).forEach((r, i) => { const k = eo((lt - 0.2 - i * 0.18) / 0.35); if (k <= 0) return; const y = 500 + i * 132;
+    g.globalAlpha = e * k; g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(70, y - 52, W - 140, 108);
+    txt(String(i + 1).padStart(2, '0'), 100, y + 2, '40px JBM', Y, 'left');
+    txt(r[0], 200, y + 2, `${fit(r[0], '#px IDBold', 560, 54)}px IDBold`, '#fff', 'left');
+    if (r[1]) txt(r[1], W - 100, y + 2, '40px JBM', r[2] || 'rgba(255,255,255,0.7)', 'right'); });
+  g.globalAlpha = 1;
+};
+TAPE.scenes.cta = (p, lt, e) => {
+  g.globalAlpha = e * eo(lt / 0.4);
+  txt('TRY IT', 70, 470, '40px JBM', Y, 'left', 8);
+  txt(p.line1 || 'Free practice desk', 64, 600, `${fit(p.line1 || '', '#px IDB', 940, 120)}px IDB`, '#fff', 'left');
+  g.globalAlpha = e * eo((lt - 0.35) / 0.4); g.fillStyle = Y; g.font = '70px JBM'; const w = g.measureText(p.line2).width;
+  g.fillRect(64, 700, w + 70, 120); txt(p.line2, 99, 762, '70px JBM', '#0b0b0d', 'left');
+  if (logo.naturalWidth) { g.globalAlpha = e * eo((lt - 0.6) / 0.4); g.drawImage(logo, 70, 880, 150, 150); }
+  g.globalAlpha = e * eo((lt - 0.8) / 0.4); txt('Trading involves risk. Not financial advice.', 70, 1470, '30px ISemi', 'rgba(255,255,255,0.45)', 'left');
+  g.globalAlpha = 1;
+};
+
+/* ---------- MEME: classic white top bar + a chart that plays the joke out ---------- */
+const MEME = { scenes: {} };
+MEME.bg = (t) => { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); };
+function memePath(kind, n) { // illustrative price path, 0..1 vertical, not market data
+  const out = []; let v = 0.35; const rnd = i => Math.sin(i * 12.9898) * 43758.5453 % 1;
+  for (let i = 0; i < n; i++) { const f = i / (n - 1), j = (rnd(i) - 0.5) * 0.03;
+    if (kind === 'tp_miss') v = f < 0.72 ? 0.3 + f / 0.72 * 0.48 + j : 0.78 - (f - 0.72) / 0.28 * 0.62 + j;
+    else if (kind === 'instant_red') v = f < 0.35 ? 0.55 + j : 0.55 - (f - 0.35) / 0.65 * 0.42 + j * 2;
+    else if (kind === 'exit_pump') v = f < 0.45 ? 0.45 - f * 0.25 + j : f < 0.55 ? 0.34 + j : 0.34 + (f - 0.55) / 0.45 * 0.55 + j;
+    else if (kind === 'sl_move') v = 0.6 - f * 0.48 + j * 1.5;
+    out.push(clamp(v, 0.03, 0.97)); }
+  return out;
+}
+MEME.scenes.meme = (p, lt, e, i) => {
+  const dur = beatDur(i);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, 560);
+  const lines = wrapLines(p.top, '66px IDB', 960);
+  lines.forEach((l, k) => txt(l, W/2, 560/2 - (lines.length - 1) * 40 + k * 80 + 20, '66px IDB', '#000'));
+  // chart panel
+  const x0 = 70, x1 = W - 70, y0 = 660, y1 = 1180;
+  g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 1;
+  for (let y = y0; y <= y1; y += 65) { g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); }
+  const path = memePath(p.pattern, 60), prog = clamp(lt / (dur * 0.9)), shown = Math.max(2, Math.floor(prog * path.length));
+  const X = k => lerp(x0, x1 - 60, k / (path.length - 1)), Yv = v => lerp(y1, y0, v);
+  const line = (v, col, label) => { g.setLineDash([16, 12]); g.strokeStyle = col; g.lineWidth = 4; g.beginPath(); g.moveTo(x0, Yv(v)); g.lineTo(x1, Yv(v)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = col; rr(x1 - 150, Yv(v) - 26, 150, 52, 10); g.fill(); txt(label, x1 - 75, Yv(v) + 2, '30px JBM', '#000'); };
+  if (p.pattern === 'tp_miss') line(0.8, '#3ee0a0', 'TP');
+  if (p.pattern === 'sl_move') { const sv = lerp(0.42, 0.08, eo(prog * 1.2)); line(sv, '#ff6b5e', 'SL'); }
+  if (p.pattern === 'instant_red' || p.pattern === 'exit_pump') { const ek = p.pattern === 'instant_red' ? 0.33 : 0.5, ex = Math.floor(ek * (path.length - 1));
+    if (shown > ex) { g.fillStyle = p.pattern === 'instant_red' ? '#5b8cff' : '#ffd23f'; g.beginPath(); g.arc(X(ex), Yv(path[ex]), 16, 0, 7); g.fill();
+      txt(p.pattern === 'instant_red' ? 'YOU BUY' : 'YOU SELL', X(ex), Yv(path[ex]) - 50, '30px JBM', '#fff'); } }
+  const up = path[shown - 1] >= path[0];
+  g.strokeStyle = up ? '#3ee0a0' : '#ff6b5e'; g.lineWidth = 8; g.lineJoin = 'round'; g.beginPath();
+  for (let k = 0; k < shown; k++) { const xx = X(k), yy = Yv(path[k]); k ? g.lineTo(xx, yy) : g.moveTo(xx, yy); } g.stroke();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(X(shown - 1), Yv(path[shown - 1]), 12, 0, 7); g.fill();
+  if (prog > 0.92 && p.react) { const k = back((lt - dur * 0.85) / 0.35); g.save(); g.translate(W/2, 930); g.scale(k, k); txt(p.react, 0, 0, '170px IDB', '#fff'); g.restore(); }
+};
+MEME.scenes.punch = (p, lt, e) => {
+  g.globalAlpha = e; g.fillStyle = '#fff'; g.fillRect(0, 0, W, 560);
+  txt('MEANWHILE ON MINTDESK', W/2, 300, '40px JBM', '#000', 'center', 6);
+  const k = back(lt / 0.5); g.save(); g.translate(W/2, 830); g.scale(clamp(k, 0, 1.1), clamp(k, 0, 1.1));
+  wrapLines(p.line, '96px IDB', 920).forEach((l, i, a) => txt(l, 0, (i - (a.length - 1) / 2) * 110, '96px IDB', '#3ee0a0')); g.restore();
+  g.globalAlpha = e * eo((lt - 0.6) / 0.4); wrapLines(p.sub, '46px ISemi', 900).forEach((l, i) => txt(l, W/2, 1060 + i * 62, '46px ISemi', '#fff'));
+  g.globalAlpha = 1;
+};
+MEME.scenes.cta = (p, lt, e) => {
+  g.globalAlpha = e; g.fillStyle = '#fff'; g.fillRect(0, 0, W, 560);
+  txt('tag the friend who does this', W/2, 300, '54px IDB', '#000');
+  if (logo.naturalWidth) { const k = back(lt / 0.5); g.save(); g.translate(W/2, 790); g.scale(clamp(k, 0, 1.1), clamp(k, 0, 1.1)); g.drawImage(logo, -110, -110, 220, 220); g.restore(); }
+  g.globalAlpha = e * eo((lt - 0.4) / 0.4); txt(p.line1, W/2, 990, '70px IDB', '#fff'); txt(p.line2, W/2, 1080, '52px JBM', '#3ee0a0');
+  g.globalAlpha = e * eo((lt - 0.7) / 0.4); txt('Trading involves risk. Not financial advice.', W/2, 1470, '30px ISemi', 'rgba(255,255,255,0.45)');
+  g.globalAlpha = 1;
+};
+MEME.over = (t) => { const gp = curGroup(t); if (!gp) return;
+  const s = gp.w.map(w => w[0]).join(' '); const y = 1330;
+  g.save(); g.lineWidth = 12; g.strokeStyle = '#000'; g.lineJoin = 'round'; g.font = '60px IDB'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.strokeText(s, W/2, y); g.fillStyle = '#ffe14d'; g.fillText(s, W/2, y); g.restore(); };
+
+/* ---------- RECEIPT: on-chain proof printed on paper ---------- */
+const PAPER = '#f4f0e6', INK = '#16181d';
+const RECEIPT = { scenes: {} };
+RECEIPT.bg = (t) => { const lg = g.createLinearGradient(0, 0, 0, H); lg.addColorStop(0, '#08261d'); lg.addColorStop(1, '#030807'); g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(62,224,160,0.05)'; for (let i = 0; i < 40; i++) { const x = (i * 97 + t * 20) % W, y = (i * 211) % H; g.fillRect(x, y, 2, 2); } };
+function paper(x, y, w, h) { g.fillStyle = PAPER; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y + h);
+  for (let k = 0; k <= 24; k++) g.lineTo(x + w - k * w / 24, y + h + (k % 2 ? 16 : 0)); g.closePath();
+  g.save(); g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = 40; g.fill(); g.restore(); }
+function dashes(x0, x1, y) { g.setLineDash([8, 8]); g.strokeStyle = 'rgba(22,24,29,0.4)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.setLineDash([]); }
+RECEIPT.scenes.receipt = (p, lt, e) => {
+  const P = D.payouts, rows = P.recent.slice(0, 4), fullH = 300 + rows.length * 100 + 160;
+  const h = fullH * eo(lt / 1.6), x = 140, w = 800, y = 300;
+  g.globalAlpha = e; g.fillStyle = '#1e2420'; rr(110, 270, 860, 40, 20); g.fill(); // printer slot
+  g.save(); g.beginPath(); g.rect(0, 300, W, h + 20); g.clip();
+  paper(x, y, w, fullH);
+  txt('MINTDESK', W/2, y + 70, '44px JBM', INK, 'center', 8); txt('PAYOUT RECEIPTS · SOLANA', W/2, y + 120, '24px JBMm', 'rgba(22,24,29,0.6)', 'center', 3);
+  dashes(x + 40, x + w - 40, y + 165);
+  rows.forEach((q, i) => { const yy = y + 230 + i * 100; txt(money(q.amount, true) + ' USDC', x + 50, yy, '40px JBM', INK, 'left');
+    txt('tx ' + short(q.tx), x + w - 50, yy, '26px JBMm', 'rgba(22,24,29,0.6)', 'right'); txt('$' + (q.size / 1000) + 'K desk · ' + q.plan, x + 50, yy + 38, '22px JBMm', 'rgba(22,24,29,0.5)', 'left'); });
+  const ty = y + 230 + rows.length * 100; dashes(x + 40, x + w - 40, ty - 20);
+  txt('TOTAL PAID (' + P.count + ')', x + 50, ty + 40, '32px JBM', INK, 'left'); txt(money(P.total, true), x + w - 50, ty + 40, '40px JBM', INK, 'right');
+  g.restore();
+  if (lt > 1.7) { const k = back((lt - 1.7) / 0.35); g.save(); g.translate(760, y + fullH - 90); g.rotate(-0.2); g.scale(clamp(k, 0, 1.3), clamp(k, 0, 1.3));
+    g.strokeStyle = '#0e9f63'; g.lineWidth = 6; rr(-150, -50, 300, 100, 14); g.stroke(); txt('ON-CHAIN', 0, 3, '46px JBM', '#0e9f63', 'center', 4); g.restore(); }
+  g.globalAlpha = 1;
+};
+RECEIPT.scenes.wallet = (p, lt, e) => {
+  const r = D.reserve; g.globalAlpha = e;
+  paper(110, 330, 860, 700);
+  txt('RESERVE WALLET', W/2, 410, '34px JBM', INK, 'center', 6); dashes(150, 930, 455);
+  roll(r.total, W/2, 590, 150, '#0e7a4d', lt);
+  txt(r.usdc.toFixed(2) + ' USDC   +   ' + r.sol.toFixed(2) + ' SOL', W/2, 730, '36px JBMm', INK); dashes(150, 930, 790);
+  txt('anyone can check it on Solscan:', W/2, 850, '28px ISemi', 'rgba(22,24,29,0.65)');
+  txt(r.address, W/2, 920, `${fit(r.address, '#px JBMm', 800, 28)}px JBMm`, INK);
+  g.globalAlpha = 1;
+};
+RECEIPT.scenes.cta = (p, lt, e) => {
+  g.globalAlpha = e; paper(190, 360, 700, 560);
+  if (logo.naturalWidth) g.drawImage(logo, W/2 - 90, 420, 180, 180);
+  txt(p.line1, W/2, 690, '60px IDB', INK); dashes(240, 840, 750); txt(p.line2, W/2, 830, '54px JBM', '#0e7a4d');
+  g.globalAlpha = e * eo((lt - 0.6) / 0.4); txt('Trading involves risk. Not financial advice.', W/2, 1470, '30px ISemi', 'rgba(255,255,255,0.5)');
+  g.globalAlpha = 1;
+};
+RECEIPT.over = (t) => { txt('PROOF, NOT PROMISES', W/2, 200, '30px JBM', '#3ee0a0', 'center', 8);
+  const gp = curGroup(t); if (!gp) return; const s = gp.w.map(w => w[0]).join(' ');
+  g.font = '50px JBM'; const w = Math.min(g.measureText(s).width + 70, 1000); const k = eo((t - gp.s + 0.05) / 0.15);
+  g.globalAlpha = k; g.fillStyle = PAPER; rr(W/2 - w/2, 1250, w, 92, 46); g.fill(); txt(s, W/2, 1297, `${fit(s, '#px JBM', 940, 50)}px JBM`, INK); g.globalAlpha = 1; };
+
+/* ---------- BOARD: broadcast scoreboard for the cups ---------- */
+const BOARD = { scenes: {} };
+BOARD.bg = (t) => { const lg = g.createLinearGradient(0, 0, 0, H); lg.addColorStop(0, '#071a4a'); lg.addColorStop(1, '#02050f'); g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 5; i++) { const a = -0.5 + i * 0.25 + Math.sin(t * 0.6 + i) * 0.05; g.save(); g.translate(W/2, -100); g.rotate(a);
+    const bl = g.createLinearGradient(0, 0, 0, 1700); bl.addColorStop(0, 'rgba(160,200,255,0.16)'); bl.addColorStop(1, 'rgba(160,200,255,0)'); g.fillStyle = bl; g.fillRect(-60, 0, 120, 1700); g.restore(); } };
+BOARD.scenes.board = (p, lt, e) => {
+  const C2 = D.practiceCup || { rows: [] }; g.globalAlpha = e;
+  g.fillStyle = '#e8f0ff'; rr(90, 330, 900, 110, 18); g.fill(); txt((p.title || 'PRACTICE CUP').toUpperCase(), 130, 387, '50px IDB', '#071a4a', 'left');
+  g.fillStyle = '#ff3b5c'; rr(800, 355, 150, 62, 12); g.fill(); txt('LIVE', 875, 388, '34px JBM', '#fff');
+  C2.rows.slice(0, 5).forEach((r, i) => { const k = eo((lt - 0.3 - i * 0.16) / 0.35); if (k <= 0) return; const y = 480 + i * 118;
+    g.globalAlpha = e * k; g.fillStyle = i === 0 ? 'rgba(255,210,63,0.95)' : 'rgba(20,40,100,0.92)'; rr(lerp(-900, 90, k), y, 900, 100, 16); g.fill();
+    const fg = i === 0 ? '#071a4a' : '#fff', xo = lerp(-900, 90, k);
+    txt('#' + r.rank, xo + 50, y + 52, '44px IDB', fg, 'left'); txt(r.trader, xo + 190, y + 52, '40px JBM', fg, 'left'); txt(pct(r.gain), xo + 860, y + 52, '46px IDB', i === 0 ? '#071a4a' : '#3ee0a0', 'right'); });
+  g.globalAlpha = 1;
+};
+BOARD.scenes.prize = (p, lt, e) => {
+  g.globalAlpha = e; txt('PRIZE', W/2, 430, '40px JBM', '#9fc0ff', 'center', 10);
+  const k = back(lt / 0.5); g.save(); g.translate(W/2, 640); g.scale(clamp(k, 0, 1.15), clamp(k, 0, 1.15));
+  g.shadowColor = 'rgba(255,210,63,0.7)'; g.shadowBlur = 60; txt(p.big, 0, 0, `${fit(p.big, '#px IDB', 920, 210)}px IDB`, '#ffd23f'); g.restore();
+  g.globalAlpha = e * eo((lt - 0.5) / 0.4); wrapLines(p.sub, '46px ISemi', 880).forEach((l, i) => txt(l, W/2, 840 + i * 62, '46px ISemi', '#e8f0ff'));
+  g.globalAlpha = 1;
+};
+BOARD.scenes.cta = (p, lt, e) => {
+  g.globalAlpha = e; if (logo.naturalWidth) { const k = back(lt / 0.5); g.save(); g.translate(W/2, 560); g.scale(clamp(k, 0, 1.1), clamp(k, 0, 1.1)); g.drawImage(logo, -120, -120, 240, 240); g.restore(); }
+  g.globalAlpha = e * eo((lt - 0.3) / 0.4); txt(p.line1, W/2, 790, '76px IDB', '#fff');
+  g.fillStyle = '#ffd23f'; g.font = '56px JBM'; const w = g.measureText(p.line2).width + 80; rr(W/2 - w/2, 860, w, 100, 50); g.fill(); txt(p.line2, W/2, 911, '56px JBM', '#071a4a');
+  g.globalAlpha = e * eo((lt - 0.7) / 0.4); txt('Trading involves risk. Not financial advice.', W/2, 1470, '30px ISemi', 'rgba(255,255,255,0.45)');
+  g.globalAlpha = 1;
+};
+BOARD.over = (t) => { txt('MINTDESK SPORTS DESK', 70, 210, '28px JBM', '#9fc0ff', 'left', 6);
+  const gp = curGroup(t); if (!gp) return; const s = gp.w.map(w => w[0]).join(' ');
+  g.fillStyle = 'rgba(7,26,74,0.95)'; g.fillRect(0, 1240, W, 110); g.fillStyle = '#ffd23f'; g.fillRect(0, 1240, 16, 110);
+  txt(s, 70, 1296, `${fit(s, '#px IDBold', 940, 58)}px IDBold`, '#fff', 'left'); };
+
+const STYLES = {
+  desk: { bg: (t, en) => { background(t, en); wipe(t); }, scenes: S, over: (t) => { header(t); vignette(); captions(t); } },
+  tape: TAPE, meme: MEME, receipt: RECEIPT, board: BOARD,
+};
+
 window.seek = t => {
-  let bi = T.beats.findIndex((b, i) => t < b.until); if (bi < 0) bi = T.beats.length - 1;
+  const ST = STYLES[R.style] || STYLES.desk;
+  let bi = T.beats.findIndex(b => t < b.until); if (bi < 0) bi = T.beats.length - 1;
   const energy = R.beats[bi].scene === 'hook' ? 1 : 0.3;
-  background(t, energy); wipe(t);
-  // draw current scene; the next one starts entering 0.25 s before its line
+  g.save(); ST.bg(t, energy); g.restore();
+  // current scene; the next one starts entering 0.25 s before its line
   T.beats.forEach((b, i) => { const st = b.start - 0.25, en = b.until + 0.05; if (t < st || t > en) return;
     const lt = t - st, last = i === T.beats.length - 1;
     const e = eo(lt / 0.35) * (last ? 1 : 1 - eo((t - (b.until - 0.25)) / 0.3));
-    if (e <= 0.001) return; const fn = S[R.beats[i].scene]; if (fn) fn(R.beats[i].p || {}, lt, e); });
-  header(t); vignette(); captions(t);
+    if (e <= 0.001) return; const fn = ST.scenes[R.beats[i].scene] || S[R.beats[i].scene];
+    if (fn) { g.save(); fn(R.beats[i].p || {}, lt, e, i); g.restore(); } });
+  g.save(); ST.over(t); g.restore();
 };
 })();

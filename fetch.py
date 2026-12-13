@@ -20,6 +20,10 @@ def main(out="out/data.json"):
     sup = get("/api/supply")
     stk = get("/api/staking")
     candles = get("/api/candles?coin=SOL&interval=15m")
+    try:
+        pc = get("/api/practice-cup")
+    except Exception:
+        pc = None
 
     sizes = []
     for p in cfg["plans"]:
@@ -51,6 +55,13 @@ def main(out="out/data.json"):
         "staking": {"stakers": stk.get("stakers"), "paid": stk.get("paid"),
                     "aprMax": max(t["apr"] for t in stk["tiers"])},
         "candles": [[c["o"], c["h"], c["l"], c["c"]] for c in candles[-80:]],
+        "movers": [{"t": m["display"].replace("kBONK", "BONK").replace("kPEPE", "PEPE").replace("kSHIB", "SHIB"),
+                    "p": round((m["mark"] / m["prevDayPx"] - 1) * 100, 2)}
+                   for m in mk if m.get("prevDayPx") and m.get("mark")][:40],
+        "practiceCup": None if not pc else {
+            "live": pc.get("phase") == "live", "prize": pc.get("prizeShort"), "end": pc.get("end"),
+            "rows": [{"rank": r["rank"], "trader": r["trader"], "gain": round(r["gain"] * 100, 2)}
+                     for r in pc.get("rows", []) if r.get("rank") and not str(r["trader"]).lower().startswith(("probe", "test"))][:5]},
         "site": "mintdesk.world",
     }
     os.makedirs(os.path.dirname(out), exist_ok=True)
