@@ -1,0 +1,82 @@
+name: daily-reel
+on:
+  schedule:
+    - cron: "41 14 * * *"   # 14:41 UTC daily
+  workflow_dispatch:
+    inputs:
+      format:
+        description: "format index (blank = rotate by day)"
+        required: false
+      dry_run:
+        description: "render only, do not post"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: daily-reel
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null
+          pip install -q -r requirements.txt
+          npm i --no-save playwright@1 > /dev/null && npx playwright install --with-deps chromium > /dev/null
+      - name: Cache voice model
+        uses: actions/cache@v4
+        with: { path: models, key: kokoro-v1.0 }
+      - name: Get voice model
+        run: |
+          mkdir -p models
+          for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+            [ -f models/$f ] || curl -sSL -o models/$f https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f
+          done
+      - name: Build reel
+        run: |
+          python fetch.py
+          python script.py ${{ github.event.inputs.format }}
+          python tts.py
+          node render.cjs
+          python mux.py
+      - name: Upload video as release asset (public URL for Instagram)
+        id: host
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG=reel-$(date -u +%Y%m%d-%H%M)
+          gh release create "$TAG" out/reel.mp4 --title "$TAG" --notes "auto reel" > /dev/null
+          echo "url=https://github.com/${{ github.repository }}/releases/download/$TAG/reel.mp4" >> "$GITHUB_OUTPUT"
+          # keep only the last 14 reel releases
+          gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^reel-' | tail -n +15 | xargs -r -n1 gh release delete --yes --cleanup-tag
+      - name: Post to Instagram
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          VIDEO_URL: ${{ steps.host.outputs.url }}
+        run: python post.py
+      - name: Keep the reel as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with: { name: reel, path: "out/reel.mp4\nout/script.json", retention-days: 7 }
+  refresh-token:
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    env:
+      GH_PAT: ${{ secrets.GH_PAT }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh Instagram token on Sundays
+        if: ${{ env.GH_PAT != '' }}
+        run: |
+          [ "$(date -u +%u)" = "7" ] || exit 0
+          OUT=/tmp/newtok python refresh_token.py
+          GH_TOKEN="$GH_PAT" gh secret set IG_ACCESS_TOKEN --repo "${{ github.repository }}" < /tmp/newtok
+          rm -f /tmp/newtok
