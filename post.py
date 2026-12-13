@@ -7,8 +7,8 @@ import json, os, sys, time, urllib.parse, urllib.request
 API = os.environ.get("IG_API", "https://graph.facebook.com/v23.0")
 
 
-def call(method, path, params):
-    params = dict(params, access_token=os.environ["IG_ACCESS_TOKEN"])
+def call(method, path, params, page=False):
+    params = dict(params, access_token=os.environ["_PAGE_TOKEN"] if page else os.environ["IG_ACCESS_TOKEN"])
     data = urllib.parse.urlencode(params).encode()
     url = f"{API}/{path}" + ("" if method == "POST" else "?" + data.decode())
     req = urllib.request.Request(url, data=data if method == "POST" else None, method=method)
@@ -26,11 +26,22 @@ def main():
         return
     uid = os.environ.get("IG_USER_ID") or ""
     if not uid:
-        pages = call("GET", "me/accounts", {"fields": "name,instagram_business_account"}).get("data", [])
-        ig = [p["instagram_business_account"]["id"] for p in pages if p.get("instagram_business_account")]
-        if not ig:
+        pages = call("GET", "me/accounts", {"fields": "id,name,access_token,instagram_business_account,connected_instagram_account"}).get("data", [])
+        print("pages visible to token:", len(pages))
+        for pg in pages:
+            ig = pg.get("instagram_business_account") or pg.get("connected_instagram_account")
+            if not ig and pg.get("access_token"):
+                # ask again with the Page's own token, which sees the Instagram account linked to the Page
+                os.environ["_PAGE_TOKEN"] = pg["access_token"]
+                info = call("GET", pg["id"], {"fields": "instagram_business_account,connected_instagram_account"}, page=True)
+                ig = info.get("instagram_business_account") or info.get("connected_instagram_account")
+                if ig:
+                    os.environ["IG_ACCESS_TOKEN"] = pg["access_token"]  # post with the Page token
+            if ig:
+                uid = ig["id"]
+                break
+        if not uid:
             raise SystemExit("no Instagram account found on the Page this token manages")
-        uid = ig[0]
         print("instagram account found through the Page")
     caption = json.load(open("out/script.json"))["caption"]
     lim = call("GET", f"{uid}/content_publishing_limit", {"fields": "quota_usage,config"})
