@@ -1,9 +1,10 @@
-"""Publish out/reel.mp4 as an Instagram Reel through the official Instagram API (Instagram Login).
-Needs env: IG_USER_ID, IG_ACCESS_TOKEN (long-lived), VIDEO_URL (public https URL of the mp4).
+"""Publish out/reel.mp4 as an Instagram Reel through the official Instagram Graph API (Facebook Page route).
+Needs env: IG_ACCESS_TOKEN (Meta system-user token, never expires), VIDEO_URL (public https URL of the mp4).
+IG_USER_ID is optional: when missing it is read from the Page the token can manage.
 Never prints the token."""
 import json, os, sys, time, urllib.parse, urllib.request
 
-API = "https://graph.instagram.com/v23.0"
+API = os.environ.get("IG_API", "https://graph.facebook.com/v23.0")
 
 
 def call(method, path, params):
@@ -20,10 +21,17 @@ def call(method, path, params):
 
 
 def main():
-    if not os.environ.get("IG_ACCESS_TOKEN") or not os.environ.get("IG_USER_ID"):
-        print("IG_USER_ID / IG_ACCESS_TOKEN secrets not set yet: reel rendered, not posted.")
+    if not os.environ.get("IG_ACCESS_TOKEN"):
+        print("IG_ACCESS_TOKEN secret not set yet: reel rendered, not posted.")
         return
-    uid = os.environ["IG_USER_ID"]
+    uid = os.environ.get("IG_USER_ID") or ""
+    if not uid:
+        pages = call("GET", "me/accounts", {"fields": "name,instagram_business_account"}).get("data", [])
+        ig = [p["instagram_business_account"]["id"] for p in pages if p.get("instagram_business_account")]
+        if not ig:
+            raise SystemExit("no Instagram account found on the Page this token manages")
+        uid = ig[0]
+        print("instagram account found through the Page")
     caption = json.load(open("out/script.json"))["caption"]
     lim = call("GET", f"{uid}/content_publishing_limit", {"fields": "quota_usage,config"})
     print("publishing limit:", json.dumps(lim.get("data", lim))[:200])
