@@ -237,12 +237,35 @@ def f_comment_practice(d):
     return beats
 
 
+def f_ad_offer(d):
+    """Ad-ready: real prices from the live config, no income promises, risk line on screen."""
+    c = d["cheapest"]
+    same = sorted([x for x in d["plans"] if x["key"] == c["key"]], key=lambda x: x["size"])
+    big = same[-1]
+    tgt = c.get("target")
+    rows = [[f"${x['size'] // 1000}K desk", usd(x["price"]), "#9cffcf"] for x in same][:5]
+    beats = [
+        {"say": f"{say_usd(c['price']).capitalize()}. That's the price of a {say_n(c['size'])} dollar funded trading desk.",
+         "scene": "bigline", "p": {"lines": [usd(c["price"]) + ".", "A " + usd(c["size"]), "funded desk."], "hi": 0}},
+        {"say": f"The most you can lose is the {say_n(c['price'])} dollar fee. Never your savings.",
+         "scene": "stat", "p": {"label": "max you can lose", "value": c["price"], "prefix": "$", "sub": "The desk fee. Never your savings."}},
+        {"say": f"Want more room? Desks go up to {say_n(big['size'])} dollars, for {say_usd(big['price'])}.",
+         "scene": "list", "p": {"title": c["plan"] + " desks", "rows": rows}},
+        {"say": (f"Hit a {say_n(round(tgt * 100))} percent target, and keep {say_n(d['traderSplit'] * 100)} percent of the profit, paid on-chain."
+                 if tgt else f"Keep {say_n(d['traderSplit'] * 100)} percent of the profit, paid on-chain."),
+         "scene": "stat", "p": {"label": "you keep", "value": round(d["traderSplit"] * 100), "suffix": "%", "sub": "of the profit, paid in USDC on Solana."}},
+        {"say": f"Start from {say_usd(c['price'])}, or try the free practice desk first. Link in bio.", "scene": "cta",
+         "p": {"line1": "Start from " + usd(c["price"]), "line2": d["site"]}},
+    ]
+    return beats
+
+
 # (format, style). Neighbours never share a style, so two days in a row never look alike.
 ORDER = [(f_meme_tp, "meme"), (f_zero_to_desk, "desk"), (f_receipt_payouts, "receipt"), (f_tape_cost, "tape"),
          (f_meme_red, "meme"), (f_board_cup, "board"), (f_markets_tour, "desk"), (f_meme_exit, "meme"),
          (f_receipt_reserve, "receipt"), (f_tape_movers, "tape"), (f_meme_sl, "meme"), (f_preipo, "desk")]
 FORMATS = [f for f, _ in ORDER]
-NAMED = {"comment": f_comment_practice}
+NAMED = {"comment": f_comment_practice, "ad": f_ad_offer}
 
 
 def build(data_path="out/data.json", out="out/script.json", which=None):
@@ -277,6 +300,7 @@ def caption_for(name, d, beats):
         "f_receipt_payouts": f"{d['payouts']['count']} payouts, every one on-chain. Check the transactions yourself.",
         "f_receipt_reserve": f"Reserve right now: {usd(d['reserve']['total'])}. Public wallet, check it on Solscan.",
         "f_board_cup": "Practice Cup is live. Top 3 win a free $5K desk.",
+        "f_ad_offer": f"A {usd(c['size'])} funded trading desk for {usd(c['price'])}. The fee is the most you can lose.\n\nDesks up to {usd(max(x['size'] for x in d['plans'] if x['key'] == c['key']))}. Keep {round(d['traderSplit']*100)}% of the profit, paid in USDC on Solana. Or start with a free practice desk.\n\nmintdesk.world",
         "f_comment_practice": "Comment PRACTICE 👇 and we'll DM you your own link to a free $10K practice desk.\n\nNo payment. No KYC. Sign in with any Solana wallet or just your email.",
     }.get(name)
     if not first:  # memes: short, ask for a comment
