@@ -20,10 +20,7 @@ def call(method, path, params, page=False):
         raise SystemExit(f"Instagram API {e.code} on {path}: {body}")
 
 
-def main():
-    if not os.environ.get("IG_ACCESS_TOKEN"):
-        print("IG_ACCESS_TOKEN secret not set yet: reel rendered, not posted.")
-        return
+def resolve_uid():
     uid = os.environ.get("IG_USER_ID") or ""
     if not uid:
         pages = call("GET", "me/accounts", {"fields": "id,name,access_token,instagram_business_account,connected_instagram_account"}).get("data", [])
@@ -45,6 +42,14 @@ def main():
         if not uid:
             raise SystemExit("no Instagram account found on the Page this token manages")
         print("instagram account found through the Page")
+    return uid
+
+
+def main():
+    if not os.environ.get("IG_ACCESS_TOKEN"):
+        print("IG_ACCESS_TOKEN secret not set yet: reel rendered, not posted.")
+        return
+    uid = resolve_uid()
     caption = json.load(open("out/script.json"))["caption"]
     lim = call("GET", f"{uid}/content_publishing_limit", {"fields": "quota_usage,config"})
     print("publishing limit:", json.dumps(lim.get("data", lim))[:200])

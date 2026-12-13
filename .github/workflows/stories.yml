@@ -1,0 +1,49 @@
+name: daily-stories
+on:
+  schedule:
+    - cron: "23 9 * * *"   # 09:23 UTC daily: 3 stories with live numbers
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "render only, do not post"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: daily-stories
+jobs:
+  stories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Install
+        run: |
+          pip install -q -r requirements.txt
+          npm i --no-save playwright@1 > /dev/null && npx playwright install --with-deps chromium > /dev/null
+      - name: Render stories from live data
+        run: |
+          python fetch.py
+          node stories/render.cjs
+      - name: Upload images as release assets (public URLs for Instagram)
+        id: host
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG=story-$(date -u +%Y%m%d-%H%M)
+          gh release create "$TAG" out/story_*.jpg --title "$TAG" --notes "auto stories" > /dev/null
+          echo "base=https://github.com/${{ github.repository }}/releases/download/$TAG" >> "$GITHUB_OUTPUT"
+          gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^story-' | tail -n +8 | xargs -r -n1 gh release delete --yes --cleanup-tag
+      - name: Post stories
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          BASE_URL: ${{ steps.host.outputs.base }}
+        run: python stories/post_story.py
+      - uses: actions/upload-artifact@v4
+        with: { name: stories, path: "out/story_*.jpg", retention-days: 7 }

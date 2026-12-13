@@ -24,6 +24,10 @@ def main(out="out/data.json"):
         pc = get("/api/practice-cup")
     except Exception:
         pc = None
+    try:
+        hc = get("/api/cup")
+    except Exception:
+        hc = None
 
     sizes = []
     for p in cfg["plans"]:
@@ -50,7 +54,7 @@ def main(out="out/data.json"):
                     "address": pool["address"]},
         "payouts": {"count": tr["payoutsCount"], "total": tr["payoutsTotal"],
                     "recent": [{"amount": p["trader_amount"], "tx": p["tx_hash"], "size": p["size"],
-                                "plan": p["planName"]} for p in tr["recentPayouts"][:5]]},
+                                "plan": p["planName"], "at": p.get("paid_at")} for p in tr["recentPayouts"][:5]]},
         "supply": {"burned": sup["burnedSupply"], "total": sup["totalSupply"]},
         "staking": {"stakers": stk.get("stakers"), "paid": stk.get("paid"),
                     "aprMax": max(t["apr"] for t in stk["tiers"])},
@@ -59,9 +63,11 @@ def main(out="out/data.json"):
                     "p": round((m["mark"] / m["prevDayPx"] - 1) * 100, 2)}
                    for m in mk if m.get("prevDayPx") and m.get("mark")][:40],
         "practiceCup": None if not pc else {
-            "live": pc.get("phase") == "live", "prize": pc.get("prizeShort"), "end": pc.get("end"),
+            "live": pc.get("phase") == "live", "prize": pc.get("prizeShort"), "end": pc.get("end"), "entries": pc.get("entries"),
             "rows": [{"rank": r["rank"], "trader": r["trader"], "gain": round(r["gain"] * 100, 2)}
                      for r in pc.get("rows", []) if r.get("rank") and not str(r["trader"]).lower().startswith(("probe", "test"))][:5]},
+        "holderCup": None if not hc else {"live": hc.get("phase") == "live", "entries": hc.get("entries")},
+        "burnedPct": round(sup["burnedSupply"] / 1e9 * 100, 2),
         "site": "mintdesk.world",
     }
     os.makedirs(os.path.dirname(out), exist_ok=True)

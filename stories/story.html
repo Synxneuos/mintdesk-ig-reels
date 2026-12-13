@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:IDB;src:url(../engine/fonts/InterDisplay-Black.otf)}
+@font-face{font-family:IDBold;src:url(../engine/fonts/InterDisplay-Bold.otf)}
+@font-face{font-family:ISemi;src:url(../engine/fonts/Inter-SemiBold.otf)}
+@font-face{font-family:JBM;src:url(../engine/fonts/JetBrainsMono-Bold.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1080px;height:1920px;background:#0b0b0d;color:#fff;font-family:ISemi;position:relative;overflow:hidden}
+.top{position:absolute;top:150px;left:70px;right:70px;display:flex;justify-content:space-between;border-bottom:2px solid rgba(255,255,255,.18);padding-bottom:26px}
+.top b{font:30px JBM;color:#ffd23f;letter-spacing:10px}.top span{font:24px JBM;color:rgba(255,255,255,.55);letter-spacing:4px}
+.wrap{position:absolute;top:300px;left:70px;right:70px}
+.kick{font:34px JBM;color:#ffd23f;letter-spacing:5px;text-transform:uppercase;margin-bottom:26px}
+h1{font:124px/1.02 IDB;letter-spacing:-3px}
+.hl{background:#ffd23f;color:#0b0b0d;padding:0 18px;display:inline-block}
+.sub{font:44px/1.35 ISemi;color:rgba(255,255,255,.75);margin-top:34px}
+.steps{margin-top:50px}
+.step{display:flex;gap:34px;align-items:center;background:rgba(255,255,255,.06);padding:34px 36px;margin-bottom:20px}
+.step i{font:46px JBM;color:#ffd23f;font-style:normal}.step p{font:50px/1.2 IDBold}
+.rows{margin-top:50px}
+.row{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.06);padding:30px 36px;margin-bottom:16px}
+.row .a{font:60px IDBold}.row .b{font:34px JBM;color:rgba(255,255,255,.6);text-align:right}
+.big{font:200px/1 IDB;letter-spacing:-6px;margin-top:30px}
+.box{position:absolute;left:70px;right:70px;bottom:250px}
+.cta{background:#ffd23f;color:#0b0b0d;font:60px IDB;padding:34px 40px}
+.small{font:30px/1.4 JBM;color:rgba(255,255,255,.55);margin-top:22px;word-break:break-all}
+.risk{position:absolute;left:70px;bottom:150px;font:28px ISemi;color:rgba(255,255,255,.4)}
+</style></head><body><div class="top"><b>MINTDESK</b><span>FUNDED DESK · SOLANA</span></div><div id="root"></div>
+<script>
+const D = window.DATA, K = window.KIND;
+const usd = (x, c) => '$' + Number(x).toLocaleString('en-US', { minimumFractionDigits: c ? 2 : 0, maximumFractionDigits: c ? 2 : 0 });
+const day = (ms) => ms ? new Date(ms).toUTCString().slice(5, 11) : '';
+const short = (s) => s.slice(0, 6) + '…' + s.slice(-6);
+let h = '';
+if (K === 'start') h = `<div class="wrap"><div class="kick">free · no KYC · no payment</div>
+  <h1>Your free <span class="hl">$10K</span><br>practice desk</h1>
+  <div class="steps"><div class="step"><i>01</i><p>Comment PRACTICE on any of our reels</p></div>
+  <div class="step"><i>02</i><p>Your own link lands in your DMs</p></div>
+  <div class="step"><i>03</i><p>Sign in with a wallet or email. Desk opens by itself</p></div></div></div>
+  <div class="box"><div class="cta">Comment PRACTICE 👇</div><div class="small">or go to mintdesk.world</div></div>`;
+if (K === 'payouts') { const p = D.payouts; h = `<div class="wrap"><div class="kick">paid on-chain · USDC · Solana</div>
+  <h1>${p.count} payouts.<br><span class="hl">${usd(p.total, 1)}</span></h1><div class="sub">Sent to traders. Every one has a Solana transaction you can open.</div>
+  <div class="rows">${p.recent.slice(0, 4).map(r => `<div class="row"><div class="a">${usd(r.amount, 1)}</div><div class="b">${day(r.at)}<br>tx ${short(r.tx)}</div></div>`).join('')}</div></div>
+  <div class="box"><div class="small">Payout reserve wallet (public):<br>${D.reserve.address}<br>Holds ${usd(D.reserve.total)} right now · stats.mintdesk.world/pool</div></div>`; }
+if (K === 'cups') { const pc = D.practiceCup || {}, hc = D.holderCup || {}; h = `<div class="wrap"><div class="kick">contests · free to join</div>
+  <h1>Practice <span class="hl">Cup</span></h1>
+  <div class="big">${pc.entries || 0}</div><div class="sub">traders in the Practice Cup on free desks. Top 3 win a real ${pc.prize || '$5K desk'}.${hc.entries ? ` Plus ${hc.entries} $MINT holders in the Holder Cup.` : ''}</div>
+  <div class="rows">${(pc.rows || []).slice(0, 3).map(r => `<div class="row"><div class="a">#${r.rank} ${r.trader}</div><div class="b">${r.gain > 0 ? '+' : ''}${r.gain}%</div></div>`).join('')}</div></div>
+  <div class="box"><div class="cta">Comment PRACTICE 👇</div><div class="small">leaderboard: mintdesk.world/leaderboard</div></div>`; }
+document.getElementById('root').innerHTML = h + '<div class="risk">Trading involves risk. Not financial advice.</div>';
+window.READY = document.fonts.ready.then(() => true);
+</script></body></html>

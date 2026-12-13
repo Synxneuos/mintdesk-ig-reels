@@ -220,18 +220,39 @@ def f_board_cup(d):
     ]
 
 
+def f_comment_practice(d):
+    pc = d.get("practiceCup") or {}
+    n = pc.get("entries") or 0
+    beats = [
+        {"say": "Want a free ten thousand dollar practice desk? Comment practice, and we'll send you your own link.",
+         "scene": "bigline", "p": {"lines": ["Comment", "PRACTICE", "for a free desk."], "hi": 1}},
+        {"say": "It's a practice desk on Solana. Crypto, US stocks and gold. No payment, no KYC.",
+         "scene": "stat", "p": {"label": "free practice desk", "value": 10000, "prefix": "$", "sub": "No payment. No KYC. Sign in with a Solana wallet or your email."}},
+    ]
+    if n >= 20:
+        beats.append({"say": f"{say_n(n).capitalize()} traders are already practicing on Mintdesk.",
+                      "scene": "stat", "p": {"label": "traders practicing", "value": n, "sub": "Learn the rules for free before you ever buy a desk."}})
+    beats.append({"say": "Comment practice below. Your link comes in your DMs.", "scene": "cta",
+                  "p": {"line1": "Comment PRACTICE", "line2": "link comes in DM"}})
+    return beats
+
+
 # (format, style). Neighbours never share a style, so two days in a row never look alike.
 ORDER = [(f_meme_tp, "meme"), (f_zero_to_desk, "desk"), (f_receipt_payouts, "receipt"), (f_tape_cost, "tape"),
          (f_meme_red, "meme"), (f_board_cup, "board"), (f_markets_tour, "desk"), (f_meme_exit, "meme"),
          (f_receipt_reserve, "receipt"), (f_tape_movers, "tape"), (f_meme_sl, "meme"), (f_preipo, "desk")]
 FORMATS = [f for f, _ in ORDER]
+NAMED = {"comment": f_comment_practice}
 
 
 def build(data_path="out/data.json", out="out/script.json", which=None):
     d = json.load(open(data_path))
-    if which is None:
-        which = datetime.date.today().toordinal() % len(ORDER)
-    f, style = ORDER[int(which) % len(ORDER)]
+    if which in NAMED:
+        f = NAMED[which]
+    else:
+        if which is None or which == "":
+            which = datetime.date.today().toordinal() % len(ORDER)
+        f, style = ORDER[int(which) % len(ORDER)]
     beats = f(d)
     # a fallback format keeps its own look
     if any(b["scene"] in ("meme", "punch") for b in beats): style = "meme"
@@ -256,10 +277,13 @@ def caption_for(name, d, beats):
         "f_receipt_payouts": f"{d['payouts']['count']} payouts, every one on-chain. Check the transactions yourself.",
         "f_receipt_reserve": f"Reserve right now: {usd(d['reserve']['total'])}. Public wallet, check it on Solscan.",
         "f_board_cup": "Practice Cup is live. Top 3 win a free $5K desk.",
+        "f_comment_practice": "Comment PRACTICE 👇 and we'll DM you your own link to a free $10K practice desk.\n\nNo payment. No KYC. Sign in with any Solana wallet or just your email.",
     }.get(name)
     if not first:  # memes: short, ask for a comment
         first = beats[0]["p"].get("top", "") + "\n\nBe honest, how many times? 👇"
-    return (first + "\n\nFree practice desk at mintdesk.world (link in bio).\n\n"
+    tail = ("\n\n" if name == "f_comment_practice" else
+            "\n\nComment PRACTICE and we'll DM you a free $10K practice desk link.\n\n")
+    return (first + tail +
             "Trading involves risk. Not financial advice.\n\n"
             "#propfirm #fundedtrader #solana #daytrading #tradingmemes #crypto")
 
