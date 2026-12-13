@@ -39,6 +39,8 @@ def main():
                     os.environ["IG_ACCESS_TOKEN"] = pg["access_token"]  # post with the Page token
             if ig:
                 uid = ig["id"]
+                if pg.get("access_token"):
+                    os.environ["IG_ACCESS_TOKEN"] = pg["access_token"]  # the Page token carries the Page's own rights over its linked Instagram
                 break
         if not uid:
             raise SystemExit("no Instagram account found on the Page this token manages")
